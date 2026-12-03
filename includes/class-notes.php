@@ -12,6 +12,10 @@
  *   segue l'elemento anche se la larghezza della finestra cambia;
  * - "doc": coordinate nella pagina intera (x e larghezza in frazioni della larghezza, y e altezza in pixel),
  *   usate se l'elemento non si trova più o è nascosto (per esempio su mobile).
+ *
+ * Con la zona si salva anche il "context": cosa c'era nella zona quando la nota è stata scritta (testo, titolo
+ * vicino, immagini, widget di Elementor, larghezza della finestra). Serve al prompt per Claude ("Copia prompt"),
+ * che così sa quale parte della pagina cambiare anche senza aprirla.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -139,6 +143,33 @@ final class LU3G_PN_Notes {
 
 	/* ------------------------------------------------------------------ lettura */
 
+	/**
+	 * Tutte le note del sito, per pagina e poi dalla più vecchia (lo stesso ordine dei numeri sulle pagine).
+	 * $status: "open", "resolved" o "" per tutte.
+	 */
+	public static function all( $status = '' ) {
+		$args = array(
+			'post_type'      => self::TYPE,
+			'post_status'    => 'publish',
+			'posts_per_page' => 2000,
+			'orderby'        => 'date',
+			'order'          => 'ASC',
+			'no_found_rows'  => true,
+		);
+		$notes = array_map( array( __CLASS__, 'format' ), get_posts( $args ) );
+		if ( $status ) {
+			$notes = array_values(
+				array_filter(
+					$notes,
+					function ( $note ) use ( $status ) {
+						return $note['status'] === $status;
+					}
+				)
+			);
+		}
+		return $notes;
+	}
+
 	/** Note di una pagina, dalla più vecchia (il numero sulla pagina segue quest'ordine). */
 	public static function for_page( $key ) {
 		$posts = get_posts(
@@ -207,6 +238,7 @@ final class LU3G_PN_Notes {
 			'url'      => (string) get_post_meta( $post->ID, '_lu3g_pn_url', true ),
 			'anchor'   => self::json_meta( $post->ID, '_lu3g_pn_anchor' ),
 			'doc'      => self::json_meta( $post->ID, '_lu3g_pn_doc' ),
+			'context'  => self::json_meta( $post->ID, '_lu3g_pn_context' ),
 			'replies'  => $replies,
 			'can_edit' => self::can_edit( $post ),
 		);
@@ -258,6 +290,67 @@ final class LU3G_PN_Notes {
 			'vw' => isset( $doc['vw'] ) ? max( 0, min( 10000, (int) $doc['vw'] ) ) : 0,
 		);
 		return $out['w'] > 0 && $out['h'] > 0 ? $out : null;
+	}
+
+	/**
+	 * Contesto della zona ripulito: solo testo semplice e di lunghezza limitata. Chiavi:
+	 * text (testo nella zona), heading (titolo più vicino sopra la zona), title (titolo della pagina),
+	 * tag, selector, el_id, el_class, widget (tipo di widget Elementor), widget_id (data-id), document (id del
+	 * contenuto Elementor), images (elenco di { src, alt }), links (elenco di { href, text }), vw, device.
+	 */
+	public static function clean_context( $context ) {
+		if ( ! is_array( $context ) ) {
+			return null;
+		}
+		$text = function ( $value, $max ) {
+			$value = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $value ) ) );
+			return function_exists( 'mb_substr' ) ? mb_substr( $value, 0, $max ) : substr( $value, 0, $max );
+		};
+		$limits = array(
+			'text'      => 1200,
+			'heading'   => 200,
+			'title'     => 200,
+			'tag'       => 20,
+			'selector'  => 1000,
+			'el_id'     => 200,
+			'el_class'  => 300,
+			'widget'    => 100,
+			'widget_id' => 50,
+			'document'  => 20,
+			'device'    => 20,
+		);
+		$out = array();
+		foreach ( $limits as $key => $max ) {
+			if ( isset( $context[ $key ] ) && '' !== $text( $context[ $key ], $max ) ) {
+				$out[ $key ] = $text( $context[ $key ], $max );
+			}
+		}
+		if ( isset( $context['vw'] ) ) {
+			$out['vw'] = max( 0, min( 10000, (int) $context['vw'] ) );
+		}
+		foreach ( array( 'images' => array( 'src', 'alt' ), 'links' => array( 'href', 'text' ) ) as $key => $fields ) {
+			if ( empty( $context[ $key ] ) || ! is_array( $context[ $key ] ) ) {
+				continue;
+			}
+			$list = array();
+			foreach ( array_slice( $context[ $key ], 0, 8 ) as $item ) {
+				if ( ! is_array( $item ) ) {
+					continue;
+				}
+				$row = array();
+				foreach ( $fields as $field ) {
+					$value = isset( $item[ $field ] ) ? (string) $item[ $field ] : '';
+					$row[ $field ] = in_array( $field, array( 'src', 'href' ), true ) ? substr( esc_url_raw( $value ), 0, 500 ) : $text( $value, 200 );
+				}
+				if ( '' !== $row[ $fields[0] ] ) {
+					$list[] = $row;
+				}
+			}
+			if ( $list ) {
+				$out[ $key ] = $list;
+			}
+		}
+		return $out ? $out : null;
 	}
 
 	/** Eliminando una nota (anche svuotando il cestino) si eliminano le sue risposte. */

@@ -46,6 +46,10 @@ final class LU3G_PN_Frontend {
 					'user'    => get_current_user_id(),
 					'isAdmin' => current_user_can( 'manage_options' ),
 					'admin'   => esc_url_raw( admin_url( 'edit.php?post_type=' . LU3G_PN_Notes::TYPE ) ),
+					'site'    => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+					'home'    => esc_url_raw( home_url( '/' ) ),
+					'theme'   => wp_get_theme()->get( 'Name' ),
+					'builder' => defined( 'ELEMENTOR_VERSION' ) ? 'Elementor' : '',
 				)
 			) . ';',
 			'before'

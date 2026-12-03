@@ -3,8 +3,9 @@
  * API del frontend: /wp-json/lu3g-notes/v1/...
  *
  * GET    notes?url=<indirizzo della pagina>   note della pagina con le risposte
- * POST   notes                                 nuova nota { url, text, anchor, doc }
- * POST   notes/<id>                            modifica { text?, status?, anchor?, doc? }
+ * GET    notes/all?status=open                 note di tutto il sito (per il prompt "Copia prompt")
+ * POST   notes                                 nuova nota { url, text, anchor, doc, context? }
+ * POST   notes/<id>                            modifica { text?, status?, anchor?, doc?, context? }
  * DELETE notes/<id>                            elimina la nota e le sue risposte
  * POST   notes/<id>/replies                    nuova risposta { text }
  * DELETE replies/<id>                          elimina una risposta
@@ -45,6 +46,23 @@ final class LU3G_PN_Rest {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( __CLASS__, 'create_note' ),
 					'permission_callback' => $can,
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/notes/all',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'all_notes' ),
+				'permission_callback' => $can,
+				'args'                => array(
+					'status' => array(
+						'type'    => 'string',
+						'enum'    => array( 'open', 'resolved', 'all' ),
+						'default' => 'all',
+					),
 				),
 			)
 		);
@@ -106,6 +124,15 @@ final class LU3G_PN_Rest {
 		);
 	}
 
+	public static function all_notes( WP_REST_Request $request ) {
+		$status = (string) $request->get_param( 'status' );
+		return rest_ensure_response(
+			array(
+				'notes' => LU3G_PN_Notes::all( 'all' === $status ? '' : $status ),
+			)
+		);
+	}
+
 	public static function create_note( WP_REST_Request $request ) {
 		$text   = LU3G_PN_Notes::clean_text( $request->get_param( 'text' ) );
 		$url    = esc_url_raw( (string) $request->get_param( 'url' ) );
@@ -139,6 +166,10 @@ final class LU3G_PN_Rest {
 		update_post_meta( $id, '_lu3g_pn_doc', wp_json_encode( $doc ) );
 		if ( $anchor ) {
 			update_post_meta( $id, '_lu3g_pn_anchor', wp_slash( wp_json_encode( $anchor ) ) );
+		}
+		$context = LU3G_PN_Notes::clean_context( $request->get_param( 'context' ) );
+		if ( $context ) {
+			update_post_meta( $id, '_lu3g_pn_context', wp_slash( wp_json_encode( $context ) ) );
 		}
 
 		/** Nota creata: per notifiche, integrazioni, ecc. */
@@ -190,6 +221,12 @@ final class LU3G_PN_Rest {
 						update_post_meta( $post->ID, '_lu3g_pn_anchor', wp_slash( wp_json_encode( $anchor ) ) );
 					} else {
 						delete_post_meta( $post->ID, '_lu3g_pn_anchor' );
+					}
+					$context = LU3G_PN_Notes::clean_context( $request->get_param( 'context' ) );
+					if ( $context ) {
+						update_post_meta( $post->ID, '_lu3g_pn_context', wp_slash( wp_json_encode( $context ) ) );
+					} else {
+						delete_post_meta( $post->ID, '_lu3g_pn_context' );
 					}
 				}
 			}

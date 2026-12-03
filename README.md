@@ -9,6 +9,7 @@ Note sulle pagine del sito, direttamente dal frontend. Si disegna una zona della
 3. **+ Nuova nota**, poi trascina per disegnare la zona (un clic crea una zona piccola), scrivi il testo e premi **Salva nota** (o Ctrl+Invio).
 4. Clicca una zona per leggere la nota, rispondere, segnarla come **risolta** o riaprirla. Chi l'ha scritta (o un amministratore) può modificarla ed eliminarla.
 5. **Elenco** mostra tutte le note della pagina; la spunta **Risolte** mostra anche quelle chiuse.
+6. **Copia prompt** copia negli appunti un prompt per Claude con le note aperte di **questa pagina** o di **tutto il sito**: incollalo in Claude (per esempio in Claude Code sul repository o sul sito) e lui sa cosa cambiare e dove. Le note risolte restano fuori.
 
 In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per stato e il link **Apri sul sito** che apre la pagina con la nota già aperta (`?lu3g-note=ID`).
 
@@ -22,11 +23,11 @@ In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per
 |---|---|
 | `lu3g-page-notes.php` | Bootstrap, intestazione con `Update URI`, costanti `LU3G_PN_*` |
 | `includes/class-notes.php` | Tipi di contenuto `lu3g_note` (nota) e `lu3g_note_reply` (risposta, figlia della nota), permessi, chiave della pagina, formato per l'API |
-| `includes/class-rest.php` | API `lu3g-notes/v1`: elenco, creazione, modifica, eliminazione di note e risposte |
+| `includes/class-rest.php` | API `lu3g-notes/v1`: elenco (della pagina e di tutto il sito), creazione, modifica, eliminazione di note e risposte |
 | `includes/class-frontend.php` | Pulsante nella barra admin e caricamento degli asset solo per chi ha il permesso |
 | `includes/class-admin.php` | Elenco in bacheca, filtro per stato, riquadro con le risposte, impostazioni |
 | `includes/class-updater.php` | Aggiornamenti dalle release GitHub, come negli altri plugin LU3G |
-| `assets/js/page-notes.js` | Livello delle note: disegno, popover, risposte, elenco (JavaScript senza dipendenze) |
+| `assets/js/page-notes.js` | Livello delle note: disegno, popover, risposte, elenco, prompt per Claude (JavaScript senza dipendenze) |
 | `assets/css/page-notes.css` | Stili, tutti sotto `.lu3g-pn-*` |
 
 **Pagina.** Le note si legano all'indirizzo, ridotto a percorso relativo alla home senza parametri di tracciamento (`/chi-siamo/?utm_source=x` → `chi-siamo`). Funziona per pagine, articoli, archivi e prodotti.
@@ -34,6 +35,8 @@ In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per
 **Posizione delle zone.** Ogni zona si salva in due modi:
 - agganciata all'elemento della pagina che la contiene (selettore CSS che preferisce `id` e `data-id` di Elementor) con coordinate in frazioni del suo riquadro: se la finestra si stringe o si passa al mobile, la zona segue l'elemento;
 - in coordinate della pagina intera, usate se l'elemento non c'è più o è nascosto a quella larghezza. In quel caso la zona ha il bordo puntinato e la nota dice che la posizione è approssimativa.
+
+**Contesto per il prompt.** Quando si salva una nota, lo script registra cosa c'era nella zona: testo, titolo più vicino sopra la zona, elemento e selettore, widget di Elementor (tipo, `data-id`, ID del contenuto `data-elementor-id`), immagini, link, larghezza della finestra. Finisce nel meta `_lu3g_pn_context` e serve al prompt anche per le pagine che non sono aperte.
 
 **Hook** per estensioni: `lu3g_page_notes_created( $note_id )`, `lu3g_page_notes_replied( $reply_id, $note_id )`, filtri `lu3g_page_notes_capability` e `lu3g_page_notes_active`.
 
