@@ -114,6 +114,9 @@
 
 .lu3g-pn-on .lu3g-pn-bar {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	max-width: calc(100vw - 32px);
 }
 
 .lu3g-pn-drawing .lu3g-pn-bar {
@@ -132,6 +135,55 @@
 
 .lu3g-pn-bar__check input {
 	margin: 0;
+}
+
+.lu3g-pn-bar__check:hover {
+	color: var(--lu3g-pn-ink);
+}
+
+/* menu "Copia prompt", sopra la barra */
+.lu3g-pn-menu {
+	position: fixed;
+	right: 16px;
+	bottom: 66px;
+	z-index: 100001;
+	width: min(320px, calc(100vw - 32px));
+	padding: 12px;
+	border: 1px solid var(--lu3g-pn-line);
+	border-radius: 12px;
+	background: var(--lu3g-pn-paper);
+	box-shadow: 0 12px 40px rgba(0, 0, 0, .22);
+}
+
+.lu3g-pn-menu[hidden] {
+	display: none;
+}
+
+.lu3g-pn-menu__title {
+	margin: 0 0 4px;
+	font-weight: 700;
+}
+
+.lu3g-pn-menu__text {
+	margin: 0 0 10px;
+	color: var(--lu3g-pn-muted);
+	font-size: 13px;
+}
+
+.lu3g-pn-ui.lu3g-pn-menu .lu3g-pn-btn {
+	display: flex;
+	width: 100%;
+	justify-content: space-between;
+	margin-bottom: 6px;
+}
+
+.lu3g-pn-ui.lu3g-pn-menu .lu3g-pn-btn:last-child {
+	margin-bottom: 0;
+}
+
+.lu3g-pn-menu__count {
+	font-weight: 400;
+	opacity: .75;
 }
 
 .lu3g-pn-bar__count {
@@ -158,15 +210,26 @@
 	box-sizing: border-box;
 }
 
-.lu3g-pn-ui .lu3g-pn-btn:hover {
-	background: #f4f4f5;
+/*
+ * Stati dei pulsanti. Molti temi (Elementor, Astra, ecc.) colorano button:hover e button:focus con regole più
+ * specifiche delle nostre, che lasciavano sfondo chiaro e testo bianco: qui ogni stato dichiara sfondo, bordo e
+ * colore del testo insieme, con !important, così il tema non li può mescolare.
+ */
+.lu3g-pn-ui .lu3g-pn-btn:hover,
+.lu3g-pn-ui .lu3g-pn-btn:focus,
+.lu3g-pn-ui .lu3g-pn-btn:active {
+	border-color: var(--lu3g-pn-ink) !important;
+	background: #f4f4f5 !important;
+	color: var(--lu3g-pn-ink) !important;
+	text-decoration: none !important;
+	box-shadow: none !important;
 }
 
 .lu3g-pn-ui .lu3g-pn-btn:focus-visible,
 .lu3g-pn-ui .lu3g-pn-link:focus-visible,
 .lu3g-pn-ui .lu3g-pn-item:focus-visible,
 .lu3g-pn-ui .lu3g-pn-pop__close:focus-visible {
-	outline: 2px solid var(--lu3g-pn-accent);
+	outline: 2px solid var(--lu3g-pn-accent) !important;
 	outline-offset: 2px;
 }
 
@@ -181,8 +244,12 @@
 	color: #fff;
 }
 
-.lu3g-pn-ui .lu3g-pn-btn--primary:hover {
-	background: #27272a;
+.lu3g-pn-ui .lu3g-pn-btn--primary:hover,
+.lu3g-pn-ui .lu3g-pn-btn--primary:focus,
+.lu3g-pn-ui .lu3g-pn-btn--primary:active {
+	border-color: var(--lu3g-pn-accent) !important;
+	background: var(--lu3g-pn-accent) !important;
+	color: #fff !important;
 }
 
 .lu3g-pn-ui .lu3g-pn-btn--ok {
@@ -190,8 +257,31 @@
 	color: var(--lu3g-pn-ok);
 }
 
+.lu3g-pn-ui .lu3g-pn-btn--ok:hover,
+.lu3g-pn-ui .lu3g-pn-btn--ok:focus,
+.lu3g-pn-ui .lu3g-pn-btn--ok:active {
+	border-color: var(--lu3g-pn-ok) !important;
+	background: var(--lu3g-pn-ok) !important;
+	color: #fff !important;
+}
+
 .lu3g-pn-ui .lu3g-pn-btn--danger {
 	color: var(--lu3g-pn-danger);
+}
+
+.lu3g-pn-ui .lu3g-pn-btn--danger:hover,
+.lu3g-pn-ui .lu3g-pn-btn--danger:focus,
+.lu3g-pn-ui .lu3g-pn-btn--danger:active {
+	border-color: var(--lu3g-pn-danger) !important;
+	background: var(--lu3g-pn-danger) !important;
+	color: #fff !important;
+}
+
+/* stato "acceso" (Elenco aperto, menu del prompt aperto) */
+.lu3g-pn-ui .lu3g-pn-btn[aria-expanded="true"] {
+	border-color: var(--lu3g-pn-accent) !important;
+	background: #eff6ff !important;
+	color: var(--lu3g-pn-accent) !important;
 }
 
 .lu3g-pn-ui .lu3g-pn-btn--icon {
@@ -208,6 +298,12 @@
 	font-size: 12px;
 	text-decoration: underline;
 	cursor: pointer;
+}
+
+.lu3g-pn-ui .lu3g-pn-link:hover,
+.lu3g-pn-ui .lu3g-pn-link:focus {
+	background: none !important;
+	color: var(--lu3g-pn-ink) !important;
 }
 
 /* ------------------------------------------------------------------ disegno */
@@ -276,9 +372,10 @@
 	cursor: pointer;
 }
 
-.lu3g-pn-ui .lu3g-pn-pop__close:hover {
-	background: #f4f4f5;
-	color: var(--lu3g-pn-ink);
+.lu3g-pn-ui .lu3g-pn-pop__close:hover,
+.lu3g-pn-ui .lu3g-pn-pop__close:focus {
+	background: #f4f4f5 !important;
+	color: var(--lu3g-pn-ink) !important;
 }
 
 .lu3g-pn-pop__title {
@@ -434,8 +531,10 @@
 	box-sizing: border-box;
 }
 
-.lu3g-pn-ui .lu3g-pn-item:hover {
-	background: #f4f4f5;
+.lu3g-pn-ui .lu3g-pn-item:hover,
+.lu3g-pn-ui .lu3g-pn-item:focus {
+	background: #f4f4f5 !important;
+	color: var(--lu3g-pn-ink) !important;
 }
 
 .lu3g-pn-item.is-resolved .lu3g-pn-num {

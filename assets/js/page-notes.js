@@ -5,6 +5,9 @@
  * - "Nuova nota": si trascina per disegnare una zona, si scrive il testo e si salva.
  * - Ogni zona ha un numero; cliccandola si apre la nota con le risposte, "Risolta" / "Riapri", modifica ed elimina.
  * - "Elenco": tutte le note della pagina, anche quelle risolte.
+ * - "Copia prompt": copia le note aperte (della pagina o di tutto il sito) in un prompt pronto per Claude, con
+ *   tutto quello che serve a ritrovare ogni zona: testo che c'era dentro, titolo vicino, widget di Elementor,
+ *   selettore CSS, immagini e link. Questo "contesto" si salva con la nota quando la si scrive.
  *
  * Posizione delle zone: la zona si aggancia all'elemento della pagina che la contiene (selettore CSS, preferendo
  * id e data-id di Elementor) con coordinate in frazioni del suo riquadro, così segue l'elemento quando la finestra
@@ -29,6 +32,8 @@
 		notes: [],
 		on: false,
 		showResolved: false,
+		pageKey: '',
+		siteNotes: null,
 		openId: null,
 		loading: false,
 		error: ''
@@ -284,6 +289,515 @@
 		return { x: d.x * vw, y: d.y, w: Math.max( d.w * vw, 24 ), h: Math.max( d.h, 24 ), exact: ! a };
 	}
 
+	/* ------------------------------------------------------------------ contesto della zona (per il prompt) */
+
+	function clip( text, max ) {
+		text = String( text || '' ).replace( /\s+/g, ' ' ).trim();
+		return text.length > max ? text.slice( 0, max - 1 ) + '…' : text;
+	}
+
+	function overlaps( r, zone ) {
+		var w = Math.min( r.x + r.w, zone.x + zone.w ) - Math.max( r.x, zone.x );
+		var hh = Math.min( r.y + r.h, zone.y + zone.h ) - Math.max( r.y, zone.y );
+		return w > 1 && hh > 1;
+	}
+
+	function deviceFor( vw ) {
+		return vw < 768 ? 'mobile' : ( vw < 1025 ? 'tablet' : 'desktop' );
+	}
+
+	/** Testo visibile dentro la zona (zona in coordinate della pagina). */
+	function textIn( root, zone ) {
+		var parts = [];
+		var length = 0;
+		var walker = document.createTreeWalker( root, NodeFilter.SHOW_TEXT, {
+			acceptNode: function ( node ) {
+				var parent = node.parentElement;
+				if ( ! node.nodeValue.trim() || ! parent || isOurs( parent ) || parent.closest( 'script, style, noscript, template' ) ) {
+					return NodeFilter.FILTER_REJECT;
+				}
+				return NodeFilter.FILTER_ACCEPT;
+			}
+		} );
+		var range = document.createRange();
+		var node;
+		while ( length < 1200 && ( node = walker.nextNode() ) ) {
+			range.selectNodeContents( node );
+			var rects = range.getClientRects();
+			for ( var i = 0; i < rects.length; i++ ) {
+				var r = { x: rects[ i ].left + window.scrollX, y: rects[ i ].top + window.scrollY, w: rects[ i ].width, h: rects[ i ].height };
+				if ( overlaps( r, zone ) ) {
+					var t = node.nodeValue.replace( /\s+/g, ' ' ).trim();
+					parts.push( t );
+					length += t.length + 1;
+					break;
+				}
+			}
+		}
+		return clip( parts.join( ' ' ), 1200 );
+	}
+
+	/** Ultimo titolo (h1-h6) che inizia sopra la zona. */
+	function headingFor( zone ) {
+		var best = null;
+		var bestY = -Infinity;
+		Array.prototype.forEach.call( document.querySelectorAll( 'h1, h2, h3, h4, h5, h6' ), function ( el ) {
+			if ( isOurs( el ) ) {
+				return;
+			}
+			var r = pageRect( el );
+			if ( r.w && r.h && r.y <= zone.y + 4 && r.y > bestY && clip( el.textContent, 200 ) ) {
+				best = el;
+				bestY = r.y;
+			}
+		} );
+		return best ? clip( best.textContent, 200 ) : '';
+	}
+
+	function listIn( root, selector, zone, map ) {
+		var out = [];
+		var nodes = Array.prototype.slice.call( root.querySelectorAll( selector ) );
+		if ( root.matches && root.matches( selector ) ) {
+			nodes.unshift( root ); // la zona può essere proprio sull'immagine o sul link
+		}
+		nodes.forEach( function ( el ) {
+			if ( out.length < 8 && ! isOurs( el ) && overlaps( pageRect( el ), zone ) ) {
+				var item = map( el );
+				if ( item ) {
+					out.push( item );
+				}
+			}
+		} );
+		return out;
+	}
+
+	/** Cosa c'è nella zona adesso: testo, titolo vicino, elemento, widget di Elementor, immagini, link. */
+	function contextFor( zone, anchor ) {
+		var el = null;
+		if ( anchor && anchor.selector ) {
+			try {
+				el = 'body' === anchor.selector ? document.body : document.querySelector( anchor.selector );
+			} catch ( e ) {}
+		}
+		el = el || document.body;
+		var vw = viewportWidth();
+		var ctx = {
+			title: document.title,
+			text: textIn( el, zone ),
+			heading: headingFor( zone ),
+			tag: el.tagName.toLowerCase(),
+			selector: anchor && anchor.selector,
+			el_id: el.id || '',
+			el_class: clip( String( el.getAttribute( 'class' ) || '' ).split( /\s+/ ).filter( function ( c ) {
+				return c && 0 !== c.indexOf( 'lu3g-pn' );
+			} ).join( ' ' ), 300 ),
+			vw: vw,
+			device: deviceFor( vw )
+		};
+
+		// widget di Elementor: quello sotto il centro della zona, o quello che contiene l'elemento
+		var center = null;
+		var stack = document.elementsFromPoint ? document.elementsFromPoint( zone.x + zone.w / 2 - window.scrollX, zone.y + zone.h / 2 - window.scrollY ) : [];
+		for ( var i = 0; i < stack.length; i++ ) {
+			if ( ! isOurs( stack[ i ] ) ) {
+				center = stack[ i ];
+				break;
+			}
+		}
+		var widget = ( center && center.closest( '.elementor-widget' ) ) || el.closest( '.elementor-widget' );
+		if ( widget ) {
+			ctx.widget = String( widget.getAttribute( 'data-widget_type' ) || '' ).replace( /\.default$/, '' );
+			ctx.widget_id = widget.getAttribute( 'data-id' ) || '';
+		} else {
+			var section = el.closest( '.elementor-element[data-id]' );
+			if ( section ) {
+				ctx.widget = section.getAttribute( 'data-element_type' ) || 'elemento';
+				ctx.widget_id = section.getAttribute( 'data-id' ) || '';
+			}
+		}
+		var doc = ( widget || el ).closest( '[data-elementor-id]' );
+		if ( doc ) {
+			ctx.document = doc.getAttribute( 'data-elementor-id' );
+		}
+
+		ctx.images = listIn( el, 'img', zone, function ( img ) {
+			var src = img.currentSrc || img.src;
+			return src ? { src: src, alt: img.alt || '' } : null;
+		} );
+		ctx.links = listIn( el, 'a[href]', zone, function ( a ) {
+			return { href: a.href, text: clip( a.textContent || a.getAttribute( 'aria-label' ) || '', 200 ) };
+		} );
+		return ctx;
+	}
+
+	/** Contesto per il prompt: quello salvato con la nota, completato da quello che si vede ora sulla pagina. */
+	function contextOf( note, onThisPage ) {
+		var saved = note.context || {};
+		if ( ! onThisPage ) {
+			return saved;
+		}
+		var z = zoneOf( note );
+		if ( ! z.exact ) {
+			return saved;
+		}
+		var live = contextFor( z, note.anchor );
+		var out = {};
+		Object.keys( live ).forEach( function ( k ) {
+			out[ k ] = live[ k ];
+		} );
+		Object.keys( saved ).forEach( function ( k ) {
+			var v = saved[ k ];
+			if ( v && ( ! Array.isArray( v ) || v.length ) ) {
+				out[ k ] = v;
+			}
+		} );
+		return out;
+	}
+
+	/* ------------------------------------------------------------------ prompt per Claude */
+
+	function quote( text ) {
+		return String( text || '' ).trim().split( /\r?\n/ ).map( function ( line ) {
+			return '> ' + line;
+		} ).join( '\n' );
+	}
+
+	function shortDate( iso ) {
+		var d = new Date( iso );
+		if ( isNaN( d.getTime() ) ) {
+			return '';
+		}
+		try {
+			return d.toLocaleDateString( 'it-IT', { day: 'numeric', month: 'short', year: 'numeric' } );
+		} catch ( e ) {
+			return d.toLocaleDateString();
+		}
+	}
+
+	function cleanUrl( url ) {
+		try {
+			var u = new URL( url, window.location.href );
+			u.searchParams.delete( 'lu3g-note' );
+			u.hash = '';
+			return u.toString();
+		} catch ( e ) {
+			return url;
+		}
+	}
+
+	function noteLink( url, id ) {
+		try {
+			var u = new URL( cleanUrl( url ) );
+			u.searchParams.set( 'lu3g-note', String( id ) );
+			return u.toString();
+		} catch ( e ) {
+			return url;
+		}
+	}
+
+	function deviceLabel( device ) {
+		return { mobile: 'da mobile', tablet: 'da tablet', desktop: 'da desktop' }[ device ] || '';
+	}
+
+	/** Blocco di una nota nel prompt. */
+	function promptNote( item ) {
+		var note = item.note;
+		var ctx = item.context || {};
+		var lines = [];
+		lines.push( '### Nota ' + item.number );
+		lines.push( '' );
+		lines.push( 'Richiesta di ' + note.author.name + ' (' + shortDate( note.date ) + '):' );
+		lines.push( quote( note.text ) );
+		if ( note.replies && note.replies.length ) {
+			lines.push( '' );
+			lines.push( 'Risposte, in ordine:' );
+			note.replies.forEach( function ( r ) {
+				lines.push( '- ' + r.author.name + ' (' + shortDate( r.date ) + '):' );
+				lines.push( quote( r.text ).replace( /^/gm, '  ' ) );
+			} );
+		}
+		lines.push( '' );
+		lines.push( 'Dove si trova la zona:' );
+		if ( ctx.text ) {
+			lines.push( '- Testo dentro la zona: "' + ctx.text + '"' );
+		} else {
+			lines.push( '- Nella zona non c\'è testo (forse un\'immagine, uno spazio vuoto o uno sfondo).' );
+		}
+		if ( ctx.heading && ctx.heading !== ctx.text ) {
+			lines.push( '- Si trova sotto il titolo: "' + ctx.heading + '"' );
+		}
+		if ( ctx.widget || ctx.widget_id ) {
+			lines.push( '- Elementor: ' + ( ctx.widget ? 'widget "' + ctx.widget + '"' : 'elemento' ) + ( ctx.widget_id ? ', data-id "' + ctx.widget_id + '"' : '' ) + ( ctx.document ? ', nel contenuto Elementor con ID ' + ctx.document : '' ) );
+		} else if ( ctx.document ) {
+			lines.push( '- Contenuto Elementor con ID ' + ctx.document );
+		}
+		var sel = ctx.selector || ( note.anchor && note.anchor.selector );
+		if ( sel ) {
+			lines.push( '- Elemento HTML che contiene la zona: <' + ( ctx.tag || '?' ) + '>' + ( ctx.el_id ? ' id="' + ctx.el_id + '"' : '' ) + ( ctx.el_class ? ' class="' + ctx.el_class + '"' : '' ) + ', selettore CSS `' + sel + '`' );
+		}
+		( ctx.images || [] ).forEach( function ( img ) {
+			lines.push( '- Immagine nella zona: ' + img.src + ( img.alt ? ' (alt: "' + img.alt + '")' : '' ) );
+		} );
+		( ctx.links || [] ).forEach( function ( a ) {
+			lines.push( '- Link nella zona: ' + ( a.text ? '"' + a.text + '" → ' : '' ) + a.href );
+		} );
+		var d = note.doc;
+		if ( d && d.vw ) {
+			lines.push( '- Riquadro: circa ' + Math.round( d.w * d.vw ) + '×' + d.h + ' px, a ' + d.y + ' px dall\'inizio della pagina e ' + Math.round( d.x * d.vw ) + ' px da sinistra, disegnato ' + ( deviceLabel( ctx.device || deviceFor( d.vw ) ) ) + ' (finestra larga ' + d.vw + ' px)' );
+		}
+		lines.push( '- Per vedere la nota sul sito: ' + noteLink( note.url, note.id ) );
+		return lines.join( '\n' );
+	}
+
+	/**
+	 * Prompt completo. pages: [ { title, url, items: [ { number, note, context } ] } ].
+	 */
+	function buildPrompt( pages, scopeLabel ) {
+		var total = 0;
+		pages.forEach( function ( p ) {
+			total += p.items.length;
+		} );
+		var out = [];
+		out.push( '# Modifiche da fare sul sito "' + ( C.site || C.home ) + '"' );
+		out.push( '' );
+		out.push( 'Sito WordPress: ' + C.home );
+		var stack = [];
+		if ( C.theme ) {
+			stack.push( 'tema "' + C.theme + '"' );
+		}
+		if ( C.builder ) {
+			stack.push( 'pagine costruite con ' + C.builder );
+		}
+		if ( stack.length ) {
+			out.push( 'Struttura: ' + stack.join( ', ' ) + '.' );
+		}
+		out.push( '' );
+		out.push( 'Qui sotto ci sono ' + total + ( 1 === total ? ' nota aperta' : ' note aperte' ) + ' (' + scopeLabel + ') lasciate direttamente sulle pagine del sito con il plugin LU3G Page Notes. Ogni nota indica una zona della pagina, cioè il riquadro disegnato da chi l\'ha scritta, e cosa cambiare in quella zona. Il numero di ogni nota è quello che si vede sulla pagina.' );
+		out.push( '' );
+		out.push( 'Cosa ti chiedo:' );
+		out.push( '1. Per ogni nota trova l\'elemento della zona. Parti dal testo che c\'era nella zona e dal titolo vicino; usa il widget di Elementor (data-id) o il selettore CSS per conferma. Se apri il link della nota, la zona si vede evidenziata.' );
+		out.push( '2. Fai la modifica richiesta. Le risposte sotto una nota fanno parte della richiesta: possono precisarla o cambiarla, e vale l\'ultima indicazione.' );
+		out.push( '3. Cambia solo quello che le note chiedono e mantieni lo stile del resto del sito.' );
+		out.push( '4. Se una nota non è chiara, si contraddice o non si può fare, non tirare a indovinare: lasciala com\'è e spiegalo nel riepilogo.' );
+		out.push( '' );
+		out.push( 'Alla fine scrivi un riepilogo con una riga per nota: pagina, numero della nota, cosa hai cambiato (o perché non l\'hai fatto).' );
+		pages.forEach( function ( p ) {
+			out.push( '' );
+			out.push( '---' );
+			out.push( '' );
+			out.push( '## Pagina: ' + p.title );
+			out.push( '' );
+			out.push( 'Indirizzo: ' + p.url );
+			p.items.forEach( function ( item ) {
+				out.push( '' );
+				out.push( promptNote( item ) );
+			} );
+		} );
+		return out.join( '\n' ) + '\n';
+	}
+
+	/** Titolo della pagina senza il nome del sito in coda ("Chi siamo – Sito" → "Chi siamo"). */
+	function bareTitle( title ) {
+		title = String( title || '' ).trim();
+		if ( C.site ) {
+			[ ' – ', ' - ', ' | ', ' — ', ' · ' ].forEach( function ( sep ) {
+				var tail = sep + C.site;
+				if ( title.length > tail.length && title.slice( -tail.length ) === tail ) {
+					title = title.slice( 0, -tail.length );
+				}
+			} );
+		}
+		return title;
+	}
+
+	function pageTitle( notes, fallback ) {
+		for ( var i = 0; i < notes.length; i++ ) {
+			if ( notes[ i ].context && notes[ i ].context.title ) {
+				return bareTitle( notes[ i ].context.title );
+			}
+		}
+		return fallback;
+	}
+
+	/** Note aperte di questa pagina, con il contesto preso anche dalla pagina com'è ora. */
+	function pagePrompt() {
+		var items = state.notes.filter( function ( n ) {
+			return 'resolved' !== n.status;
+		} ).map( function ( n ) {
+			return { number: numberOf( n ), note: n, context: contextOf( n, true ) };
+		} );
+		if ( ! items.length ) {
+			return null;
+		}
+		return {
+			count: items.length,
+			pages: 1,
+			text: buildPrompt( [ { title: bareTitle( document.title ) || pageUrl(), url: cleanUrl( pageUrl() ), items: items } ], 'su questa pagina' )
+		};
+	}
+
+	/** Note aperte di tutto il sito, raggruppate per pagina, numerate come sulle pagine. */
+	function sitePrompt( notes ) {
+		var groups = [];
+		var byKey = {};
+		notes.forEach( function ( n ) {
+			var key = n.page || n.url;
+			if ( ! byKey[ key ] ) {
+				byKey[ key ] = { key: key, all: [] };
+				groups.push( byKey[ key ] );
+			}
+			byKey[ key ].all.push( n );
+		} );
+		var pages = [];
+		var count = 0;
+		groups.forEach( function ( g ) {
+			var here = g.key === state.pageKey;
+			var items = [];
+			g.all.forEach( function ( n, i ) {
+				if ( 'resolved' !== n.status ) {
+					var live = here ? noteById( n.id ) : null;
+					items.push( { number: i + 1, note: n, context: live ? contextOf( live, true ) : contextOf( n, false ) } );
+				}
+			} );
+			if ( items.length ) {
+				count += items.length;
+				pages.push( { title: pageTitle( g.all, '/' === g.key ? 'Home' : g.key ), url: cleanUrl( g.all[ 0 ].url ), items: items } );
+			}
+		} );
+		if ( ! count ) {
+			return null;
+		}
+		return { count: count, pages: pages.length, text: buildPrompt( pages, 'su ' + ( 1 === pages.length ? '1 pagina' : pages.length + ' pagine' ) + ' del sito' ) };
+	}
+
+	/** Copia negli appunti; se il browser non lo permette, mostra il testo da copiare a mano. */
+	function copyText( text ) {
+		function fallback() {
+			var area = h( 'textarea', { class: 'lu3g-pn-copy-tmp', readonly: true } );
+			area.value = text;
+			area.style.position = 'fixed';
+			area.style.top = '-1000px';
+			area.style.opacity = '0';
+			document.body.appendChild( area );
+			area.select();
+			var ok = false;
+			try {
+				ok = document.execCommand( 'copy' );
+			} catch ( e ) {}
+			area.remove();
+			return ok ? Promise.resolve() : Promise.reject( new Error( 'copy' ) );
+		}
+		if ( navigator.clipboard && window.isSecureContext ) {
+			return navigator.clipboard.writeText( text ).catch( fallback );
+		}
+		return fallback();
+	}
+
+	function copyPrompt( result ) {
+		if ( ! result ) {
+			toast( 'Non ci sono note aperte da copiare.', true );
+			return;
+		}
+		copyText( result.text ).then( function () {
+			closeMenu();
+			toast( 'Prompt copiato: ' + result.count + ( 1 === result.count ? ' nota' : ' note' ) + ( result.pages > 1 ? ' su ' + result.pages + ' pagine' : '' ) + '. Incollalo in Claude.' );
+		} ).catch( function () {
+			showManualCopy( result.text );
+		} );
+	}
+
+	function showManualCopy( text ) {
+		var area = h( 'textarea', { class: 'lu3g-pn-input', rows: '8', readonly: true, 'aria-label': 'Prompt da copiare' } );
+		area.value = text;
+		ui.menu.textContent = '';
+		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__title', text: 'Copia a mano' } ) );
+		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__text', text: 'Il browser non ha permesso di copiare: seleziona il testo e copialo con Ctrl+C (Cmd+C su Mac).' } ) );
+		ui.menu.appendChild( area );
+		area.focus();
+		area.select();
+	}
+
+	/* ------------------------------------------------------------------ menu "Copia prompt" */
+
+	function toggleMenu() {
+		if ( ui.menu.hidden ) {
+			openMenu();
+		} else {
+			closeMenu();
+		}
+	}
+
+	function closeMenu() {
+		ui.menu.hidden = true;
+		ui.menuButton.setAttribute( 'aria-expanded', 'false' );
+	}
+
+	function openMenu() {
+		if ( ! ui.panel.hidden ) {
+			togglePanel();
+		}
+		ui.menu.hidden = false;
+		ui.menuButton.setAttribute( 'aria-expanded', 'true' );
+		// sopra la barra, che su mobile può andare su due righe
+		ui.menu.style.bottom = ( window.innerHeight - ui.bar.getBoundingClientRect().top + 8 ) + 'px';
+		renderMenu();
+		// le note di tutto il sito si caricano subito, così il clic su "Tutto il sito" copia senza attese
+		state.siteNotes = null;
+		api( 'GET', 'notes/all', null, 'status=all' ).then( function ( data ) {
+			state.siteNotes = ( data && data.notes ) || [];
+		} ).catch( function ( err ) {
+			state.siteNotes = err;
+		} ).then( function () {
+			if ( ! ui.menu.hidden && ui.menu.querySelector( '.lu3g-pn-menu__site' ) ) {
+				renderMenu();
+			}
+		} );
+	}
+
+	function renderMenu() {
+		var pageOpen = openCount();
+		var site = state.siteNotes;
+		var siteCount = '…';
+		var siteReady = Array.isArray( site );
+		if ( siteReady ) {
+			var open = site.filter( function ( n ) {
+				return 'resolved' !== n.status;
+			} );
+			var keys = {};
+			open.forEach( function ( n ) {
+				keys[ n.page || n.url ] = true;
+			} );
+			var pages = Object.keys( keys ).length;
+			siteCount = open.length + ( 1 === open.length ? ' nota' : ' note' ) + ( pages > 1 ? ', ' + pages + ' pagine' : '' );
+		} else if ( site instanceof Error ) {
+			siteCount = 'errore';
+		}
+		ui.menu.textContent = '';
+		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__title', text: 'Prompt per Claude' } ) );
+		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__text', text: 'Copia le note aperte, con la descrizione di ogni zona, in un prompt pronto da incollare in Claude. Le note risolte restano fuori.' } ) );
+		ui.menu.appendChild( h( 'button', {
+			type: 'button',
+			class: 'lu3g-pn-btn',
+			disabled: ! pageOpen,
+			onclick: function () {
+				copyPrompt( pagePrompt() );
+			}
+		}, [ 'Questa pagina', h( 'span', { class: 'lu3g-pn-menu__count', text: pageOpen + ( 1 === pageOpen ? ' nota' : ' note' ) } ) ] ) );
+		ui.menu.appendChild( h( 'button', {
+			type: 'button',
+			class: 'lu3g-pn-btn lu3g-pn-btn--primary lu3g-pn-menu__site',
+			disabled: ! siteReady,
+			onclick: function () {
+				if ( Array.isArray( state.siteNotes ) ) {
+					copyPrompt( sitePrompt( state.siteNotes ) );
+				}
+			}
+		}, [ 'Tutto il sito', h( 'span', { class: 'lu3g-pn-menu__count', text: siteCount } ) ] ) );
+		if ( site instanceof Error ) {
+			ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-hint', text: site.message } ) );
+		}
+	}
+
 	/* ------------------------------------------------------------------ struttura */
 
 	function build() {
@@ -302,9 +816,13 @@
 			h( 'button', { type: 'button', class: 'lu3g-pn-btn lu3g-pn-btn--primary', onclick: startDrawing }, [ '+ Nuova nota' ] ),
 			h( 'button', { type: 'button', class: 'lu3g-pn-btn', onclick: togglePanel, 'aria-expanded': 'false' }, [ 'Elenco ', ui.count ] ),
 			h( 'label', { class: 'lu3g-pn-bar__check' }, [ ui.resolvedToggle, ' Risolte' ] ),
+			h( 'button', { type: 'button', class: 'lu3g-pn-btn', onclick: toggleMenu, 'aria-expanded': 'false', 'aria-haspopup': 'true', title: 'Copia le note in un prompt per Claude' }, [ 'Copia prompt' ] ),
 			h( 'button', { type: 'button', class: 'lu3g-pn-btn lu3g-pn-btn--icon', 'aria-label': 'Nascondi le note', title: 'Nascondi le note', onclick: function () { setOn( false ); } }, [ '×' ] )
 		] );
 		ui.panelButton = ui.bar.children[ 1 ];
+		ui.menuButton = ui.bar.children[ 3 ];
+
+		ui.menu = h( 'div', { class: 'lu3g-pn-ui lu3g-pn-menu', role: 'dialog', 'aria-label': 'Prompt per Claude', hidden: true } );
 
 		ui.panel = h( 'aside', { class: 'lu3g-pn-ui lu3g-pn-panel', 'aria-label': 'Note della pagina', hidden: true } );
 
@@ -313,6 +831,7 @@
 		document.body.appendChild( ui.layer );
 		document.body.appendChild( ui.bar );
 		document.body.appendChild( ui.panel );
+		document.body.appendChild( ui.menu );
 		document.body.appendChild( ui.status );
 
 		ui.abItem = document.getElementById( 'wp-admin-bar-lu3g-page-notes' );
@@ -353,6 +872,7 @@
 			closePopover();
 			ui.panel.hidden = true;
 			ui.panelButton.setAttribute( 'aria-expanded', 'false' );
+			closeMenu();
 		}
 		render();
 	}
@@ -448,6 +968,7 @@
 	var draw = null;
 
 	function startDrawing() {
+		closeMenu();
 		closePopover();
 		removeDraft();
 		stopDrawing();
@@ -525,6 +1046,11 @@
 			doc: docFor( zone ),
 			el: h( 'div', { class: 'lu3g-pn-ui lu3g-pn-zone is-draft' } )
 		};
+		try {
+			ui.draft.context = contextFor( zone, ui.draft.anchor );
+		} catch ( e ) {
+			ui.draft.context = null; // il contesto aiuta il prompt, ma la nota si salva comunque
+		}
 		ui.layer.appendChild( ui.draft.el );
 		placeDraft();
 		openDraftForm();
@@ -565,7 +1091,8 @@
 					url: pageUrl(),
 					text: text.value,
 					anchor: ui.draft.anchor,
-					doc: ui.draft.doc
+					doc: ui.draft.doc,
+					context: ui.draft.context
 				} ).then( function ( note ) {
 					removeDraft();
 					state.notes.push( note );
@@ -863,6 +1390,9 @@
 	/* ------------------------------------------------------------------ elenco */
 
 	function togglePanel() {
+		if ( ui.panel.hidden ) {
+			closeMenu();
+		}
 		ui.panel.hidden = ! ui.panel.hidden;
 		ui.panelButton.setAttribute( 'aria-expanded', ui.panel.hidden ? 'false' : 'true' );
 		renderPanel();
@@ -915,6 +1445,7 @@
 		state.loading = true;
 		return api( 'GET', 'notes', null, 'url=' + encodeURIComponent( pageUrl() ) ).then( function ( data ) {
 			state.notes = ( data && data.notes ) || [];
+			state.pageKey = ( data && data.page ) || '';
 			state.error = '';
 		} ).catch( function ( err ) {
 			state.error = err.message;
@@ -960,6 +1491,8 @@
 			}
 			if ( draw ) {
 				stopDrawing();
+			} else if ( ! ui.menu.hidden ) {
+				closeMenu();
 			} else if ( ui.pop ) {
 				closePopover();
 				removeDraft();
