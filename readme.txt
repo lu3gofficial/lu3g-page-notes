@@ -3,7 +3,7 @@ Contributors: lu3g
 Tags: notes, feedback, review, comments, frontend
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 
 Note sulle pagine del sito, direttamente dal frontend: si disegna una zona, si scrive un commento e si risponde.
@@ -23,6 +23,9 @@ Pensato per le revisioni dei siti con il cliente e tra colleghi.
 Il plugin si aggiorna da solo dalle release di https://github.com/lu3gofficial/lu3g-page-notes.
 
 == Changelog ==
+
+= 1.2.0 =
+* Il prompt di "Copia prompt" dice dove modificare nel database: contenuto, documento ed elemento di Elementor (anche nei template di header e footer) o blocco, con il valore attuale dei campi.
 
 = 1.1.0 =
 * Nuovo pulsante "Copia prompt" nella barra: prompt per Claude con le note aperte della pagina o di tutto il sito.

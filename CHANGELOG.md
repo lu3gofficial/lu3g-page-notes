@@ -1,5 +1,14 @@
 # Registro delle modifiche
 
+## 1.2.0
+- Il prompt di **Copia prompt** ora dà per scontato che Claude possa già modificare il sito e gli dice **dove** si trova il contenuto di ogni zona, invece di fargliela cercare sulla pagina:
+  - contenuto WordPress della pagina (tipo, ID, titolo, editor usato, link all'editor);
+  - con Elementor: documento che contiene la zona, cioè la pagina o un template condiviso (header, footer, Theme Builder, sezioni salvate), l'elemento dentro `_elementor_data` (id, widget, percorso) e i campi di contenuto con il valore attuale (testi, link, immagini con ID, elenchi ripetibili con `_id`);
+  - con l'editor a blocchi: il blocco che contiene il testo della zona, la sua posizione e l'HTML attuale.
+- Istruzioni del prompt riscritte come modifiche dirette: dove sta il JSON di Elementor, come salvarlo, rigenerare il CSS, controllare il valore attuale prima di cambiarlo.
+- Funziona anche per le note scritte prima della 1.1.0: l'elemento si ricava dal selettore della zona.
+- Nuovo file `includes/class-source.php`; `GET notes/all` accetta `source=1`.
+
 ## 1.1.0
 - Nuovo pulsante **Copia prompt** nella barra delle note: copia negli appunti un prompt pronto per Claude con tutte le note aperte, di questa pagina o di tutto il sito, raggruppate per pagina e numerate come sulle pagine. Per ogni nota: richiesta, risposte, testo che c'era nella zona, titolo vicino, widget Elementor (tipo, data-id, ID del contenuto), selettore CSS, immagini, link, dimensione e posizione della zona e link diretto alla nota.
 - Con ogni nuova nota si salva il contesto della zona (meta `_lu3g_pn_context`), così il prompt descrive anche le note di pagine che non sono aperte. Per le note della pagina aperta il contesto si completa con quello che si vede ora, anche per le note scritte con la 1.0.
