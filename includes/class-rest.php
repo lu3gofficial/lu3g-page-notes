@@ -3,7 +3,8 @@
  * API del frontend: /wp-json/lu3g-notes/v1/...
  *
  * GET    notes?url=<indirizzo della pagina>   note della pagina con le risposte
- * GET    notes/all?status=open                 note di tutto il sito (per il prompt "Copia prompt")
+ * GET    notes/all?status=open&source=1        note di tutto il sito; con source=1 anche dove si trova nel
+ *                                              database il contenuto di ogni zona (per "Copia prompt")
  * POST   notes                                 nuova nota { url, text, anchor, doc, context? }
  * POST   notes/<id>                            modifica { text?, status?, anchor?, doc?, context? }
  * DELETE notes/<id>                            elimina la nota e le sue risposte
@@ -62,6 +63,10 @@ final class LU3G_PN_Rest {
 						'type'    => 'string',
 						'enum'    => array( 'open', 'resolved', 'all' ),
 						'default' => 'all',
+					),
+					'source' => array(
+						'type'    => 'boolean',
+						'default' => false,
 					),
 				),
 			)
@@ -126,11 +131,13 @@ final class LU3G_PN_Rest {
 
 	public static function all_notes( WP_REST_Request $request ) {
 		$status = (string) $request->get_param( 'status' );
-		return rest_ensure_response(
-			array(
-				'notes' => LU3G_PN_Notes::all( 'all' === $status ? '' : $status ),
-			)
-		);
+		$notes  = LU3G_PN_Notes::all( 'all' === $status ? '' : $status );
+		if ( $request->get_param( 'source' ) ) {
+			foreach ( $notes as $i => $note ) {
+				$notes[ $i ]['source'] = LU3G_PN_Source::locate( $note );
+			}
+		}
+		return rest_ensure_response( array( 'notes' => $notes ) );
 	}
 
 	public static function create_note( WP_REST_Request $request ) {

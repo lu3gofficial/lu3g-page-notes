@@ -9,7 +9,7 @@ Note sulle pagine del sito, direttamente dal frontend. Si disegna una zona della
 3. **+ Nuova nota**, poi trascina per disegnare la zona (un clic crea una zona piccola), scrivi il testo e premi **Salva nota** (o Ctrl+Invio).
 4. Clicca una zona per leggere la nota, rispondere, segnarla come **risolta** o riaprirla. Chi l'ha scritta (o un amministratore) può modificarla ed eliminarla.
 5. **Elenco** mostra tutte le note della pagina; la spunta **Risolte** mostra anche quelle chiuse.
-6. **Copia prompt** copia negli appunti un prompt per Claude con le note aperte di **questa pagina** o di **tutto il sito**: incollalo in Claude (per esempio in Claude Code sul repository o sul sito) e lui sa cosa cambiare e dove. Le note risolte restano fuori.
+6. **Copia prompt** copia negli appunti un prompt per Claude con le note aperte di **questa pagina** o di **tutto il sito**. Il prompt dà per scontato che Claude possa già modificare il sito (database, API o WP-CLI) e per ogni nota dice dove si trova il contenuto: ID del contenuto, documento ed elemento di Elementor con il valore attuale dei campi, oppure il blocco di Gutenberg. Le note risolte restano fuori.
 
 In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per stato e il link **Apri sul sito** che apre la pagina con la nota già aperta (`?lu3g-note=ID`).
 
@@ -23,6 +23,7 @@ In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per
 |---|---|
 | `lu3g-page-notes.php` | Bootstrap, intestazione con `Update URI`, costanti `LU3G_PN_*` |
 | `includes/class-notes.php` | Tipi di contenuto `lu3g_note` (nota) e `lu3g_note_reply` (risposta, figlia della nota), permessi, chiave della pagina, formato per l'API |
+| `includes/class-source.php` | Dove si trova nel database il contenuto di una zona: contenuto WordPress, documento ed elemento di Elementor (anche nei template), blocco di Gutenberg |
 | `includes/class-rest.php` | API `lu3g-notes/v1`: elenco (della pagina e di tutto il sito), creazione, modifica, eliminazione di note e risposte |
 | `includes/class-frontend.php` | Pulsante nella barra admin e caricamento degli asset solo per chi ha il permesso |
 | `includes/class-admin.php` | Elenco in bacheca, filtro per stato, riquadro con le risposte, impostazioni |

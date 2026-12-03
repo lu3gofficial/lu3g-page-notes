@@ -499,10 +499,42 @@
 		return { mobile: 'da mobile', tablet: 'da tablet', desktop: 'da desktop' }[ device ] || '';
 	}
 
-	/** Blocco di una nota nel prompt. */
+	function jsonValue( value ) {
+		return JSON.stringify( value );
+	}
+
+	/** Campi di un widget Elementor con il valore attuale, uno per riga. */
+	function fieldLines( fields, indent ) {
+		var lines = [];
+		Object.keys( fields || {} ).forEach( function ( key ) {
+			var v = fields[ key ];
+			if ( Array.isArray( v ) ) {
+				lines.push( indent + '- `' + key + '` (elenco):' );
+				v.forEach( function ( row, i ) {
+					var parts = Object.keys( row ).filter( function ( k ) {
+						return '_id' !== k;
+					} ).map( function ( k ) {
+						return k + ': ' + jsonValue( row[ k ] );
+					} );
+					lines.push( indent + '  ' + ( i + 1 ) + '. ' + ( row._id ? '_id "' + row._id + '" · ' : '' ) + parts.join( ' · ' ) );
+				} );
+			} else {
+				lines.push( indent + '- `' + key + '`: ' + jsonValue( v ) );
+			}
+		} );
+		return lines;
+	}
+
+	function templateLabel( doc ) {
+		var names = { header: 'header', footer: 'footer', single: 'template singolo', 'single-post': 'template articolo', 'single-page': 'template pagina', archive: 'template archivio', popup: 'popup', section: 'sezione salvata', container: 'container salvato', page: 'template pagina', 'loop-item': 'elemento del loop', product: 'template prodotto', 'product-archive': 'archivio prodotti' };
+		return doc.template ? ( names[ doc.template ] || doc.template ) : '';
+	}
+
+	/** Blocco di una nota nel prompt: richiesta, risposte e dove modificare. */
 	function promptNote( item ) {
 		var note = item.note;
 		var ctx = item.context || {};
+		var src = note.source || {};
 		var lines = [];
 		lines.push( '### Nota ' + item.number );
 		lines.push( '' );
@@ -510,42 +542,69 @@
 		lines.push( quote( note.text ) );
 		if ( note.replies && note.replies.length ) {
 			lines.push( '' );
-			lines.push( 'Risposte, in ordine:' );
+			lines.push( 'Risposte, in ordine (valgono come parte della richiesta):' );
 			note.replies.forEach( function ( r ) {
 				lines.push( '- ' + r.author.name + ' (' + shortDate( r.date ) + '):' );
 				lines.push( quote( r.text ).replace( /^/gm, '  ' ) );
 			} );
 		}
 		lines.push( '' );
-		lines.push( 'Dove si trova la zona:' );
-		if ( ctx.text ) {
-			lines.push( '- Testo dentro la zona: "' + ctx.text + '"' );
+		lines.push( 'Dove modificare:' );
+		var el = src.elementor;
+		if ( el ) {
+			var doc = el.document;
+			var samePost = src.post && src.post.id === doc.id;
+			if ( samePost ) {
+				lines.push( '- Documento Elementor: ' + doc.type + ' ID ' + doc.id + ' "' + doc.title + '" (è la pagina stessa), meta `_elementor_data`' );
+			} else {
+				lines.push( '- Documento Elementor: ' + ( templateLabel( doc ) ? templateLabel( doc ) + ' ' : '' ) + '"' + doc.title + '", ' + doc.type + ' ID ' + doc.id + ', meta `_elementor_data`' + ( 'elementor_library' === doc.type ? ' (template condiviso: la modifica vale per tutte le pagine che lo usano)' : '' ) );
+			}
+			lines.push( '- Elemento: ' + ( el.widget ? 'widget `' + el.widget + '`' : '`' + el.el_type + '`' ) + ' con id `' + el.id + '`' + ( el.path.length ? ' · percorso: ' + el.path.join( ' › ' ) + ' › ' + ( el.widget || el.el_type ) + ' ' + el.id : '' ) );
+			if ( Object.keys( el.fields || {} ).length ) {
+				lines.push( '- Campi di contenuto (`settings`), valore attuale:' );
+				lines = lines.concat( fieldLines( el.fields, '  ' ) );
+			} else {
+				lines.push( '- L\'elemento non ha campi di testo: la richiesta riguarda le sue impostazioni (stile, immagine di sfondo, spaziature…).' );
+			}
+			lines.push( '- Editor visuale: ' + doc.edit_url );
+		} else if ( src.block ) {
+			lines.push( '- Contenuto: ' + src.post.type + ' ID ' + src.post.id + ' "' + src.post.title + '", editor a blocchi (`post_content`)' );
+			lines.push( '- Blocco: `' + src.block.name + '` (posizione ' + src.block.index + ' nel contenuto), HTML attuale:' );
+			lines.push( '  ' + jsonValue( src.block.html ) );
+			lines.push( '- Editor: ' + src.post.edit_url );
+		} else if ( src.post ) {
+			lines.push( '- Contenuto della pagina: ' + src.post.type + ' ID ' + src.post.id + ' "' + src.post.title + '" (' + { elementor: 'Elementor', blocks: 'editor a blocchi', classic: 'editor classico' }[ src.post.editor ] + ')' + ( src.post.is_front ? ', è la home' : '' ) );
+			lines.push( '- La zona non corrisponde a un elemento preciso di questo contenuto: può essere nel tema, in un menu, in un widget o in un template. Usa i dati della zona qui sotto per capire dove.' );
+			lines.push( '- Editor: ' + src.post.edit_url );
 		} else {
-			lines.push( '- Nella zona non c\'è testo (forse un\'immagine, uno spazio vuoto o uno sfondo).' );
+			lines.push( '- Nessun contenuto WordPress legato a questo indirizzo (archivio, ricerca o pagina generata dal tema): usa i dati della zona qui sotto.' );
+		}
+
+		lines.push( '' );
+		lines.push( 'La zona sulla pagina (per controllo):' );
+		if ( ctx.text ) {
+			lines.push( '- Testo visibile: "' + ctx.text + '"' );
 		}
 		if ( ctx.heading && ctx.heading !== ctx.text ) {
-			lines.push( '- Si trova sotto il titolo: "' + ctx.heading + '"' );
-		}
-		if ( ctx.widget || ctx.widget_id ) {
-			lines.push( '- Elementor: ' + ( ctx.widget ? 'widget "' + ctx.widget + '"' : 'elemento' ) + ( ctx.widget_id ? ', data-id "' + ctx.widget_id + '"' : '' ) + ( ctx.document ? ', nel contenuto Elementor con ID ' + ctx.document : '' ) );
-		} else if ( ctx.document ) {
-			lines.push( '- Contenuto Elementor con ID ' + ctx.document );
-		}
-		var sel = ctx.selector || ( note.anchor && note.anchor.selector );
-		if ( sel ) {
-			lines.push( '- Elemento HTML che contiene la zona: <' + ( ctx.tag || '?' ) + '>' + ( ctx.el_id ? ' id="' + ctx.el_id + '"' : '' ) + ( ctx.el_class ? ' class="' + ctx.el_class + '"' : '' ) + ', selettore CSS `' + sel + '`' );
+			lines.push( '- Sotto il titolo: "' + ctx.heading + '"' );
 		}
 		( ctx.images || [] ).forEach( function ( img ) {
-			lines.push( '- Immagine nella zona: ' + img.src + ( img.alt ? ' (alt: "' + img.alt + '")' : '' ) );
+			lines.push( '- Immagine: ' + img.src + ( img.alt ? ' (alt: "' + img.alt + '")' : '' ) );
 		} );
-		( ctx.links || [] ).forEach( function ( a ) {
-			lines.push( '- Link nella zona: ' + ( a.text ? '"' + a.text + '" → ' : '' ) + a.href );
-		} );
+		if ( ! el ) {
+			var sel = ctx.selector || ( note.anchor && note.anchor.selector );
+			if ( sel ) {
+				lines.push( '- Selettore CSS: `' + sel + '`' );
+			}
+			( ctx.links || [] ).forEach( function ( a ) {
+				lines.push( '- Link: ' + ( a.text ? '"' + a.text + '" → ' : '' ) + a.href );
+			} );
+		}
 		var d = note.doc;
 		if ( d && d.vw ) {
-			lines.push( '- Riquadro: circa ' + Math.round( d.w * d.vw ) + '×' + d.h + ' px, a ' + d.y + ' px dall\'inizio della pagina e ' + Math.round( d.x * d.vw ) + ' px da sinistra, disegnato ' + ( deviceLabel( ctx.device || deviceFor( d.vw ) ) ) + ' (finestra larga ' + d.vw + ' px)' );
+			lines.push( '- Disegnata ' + deviceLabel( ctx.device || deviceFor( d.vw ) ) + ' (finestra di ' + d.vw + ' px)' );
 		}
-		lines.push( '- Per vedere la nota sul sito: ' + noteLink( note.url, note.id ) );
+		lines.push( '- Nota sul sito (serve essere collegati): ' + noteLink( note.url, note.id ) );
 		return lines.join( '\n' );
 	}
 
@@ -554,33 +613,34 @@
 	 */
 	function buildPrompt( pages, scopeLabel ) {
 		var total = 0;
+		var hasElementor = false;
+		var hasTemplates = false;
 		pages.forEach( function ( p ) {
 			total += p.items.length;
+			p.items.forEach( function ( item ) {
+				var el = item.note.source && item.note.source.elementor;
+				if ( el ) {
+					hasElementor = true;
+					hasTemplates = hasTemplates || 'elementor_library' === el.document.type;
+				}
+			} );
 		} );
 		var out = [];
 		out.push( '# Modifiche da fare sul sito "' + ( C.site || C.home ) + '"' );
 		out.push( '' );
-		out.push( 'Sito WordPress: ' + C.home );
-		var stack = [];
-		if ( C.theme ) {
-			stack.push( 'tema "' + C.theme + '"' );
-		}
-		if ( C.builder ) {
-			stack.push( 'pagine costruite con ' + C.builder );
-		}
-		if ( stack.length ) {
-			out.push( 'Struttura: ' + stack.join( ', ' ) + '.' );
-		}
+		out.push( 'Sito WordPress: ' + C.home + ( C.theme ? ' · tema "' + C.theme + '"' : '' ) + ( C.builder ? ' · ' + C.builder : '' ) );
 		out.push( '' );
-		out.push( 'Qui sotto ci sono ' + total + ( 1 === total ? ' nota aperta' : ' note aperte' ) + ' (' + scopeLabel + ') lasciate direttamente sulle pagine del sito con il plugin LU3G Page Notes. Ogni nota indica una zona della pagina, cioè il riquadro disegnato da chi l\'ha scritta, e cosa cambiare in quella zona. Il numero di ogni nota è quello che si vede sulla pagina.' );
+		out.push( 'Hai già accesso in modifica a questo sito. Qui sotto ci sono ' + total + ( 1 === total ? ' nota aperta' : ' note aperte' ) + ' (' + scopeLabel + ') lasciate sulle pagine con LU3G Page Notes. Per ogni nota trovi già dove si trova il contenuto nel database: ID del contenuto, elemento di Elementor o blocco, e il valore attuale dei campi. Non serve cercare la zona sulla pagina: modifica direttamente quei campi.' );
 		out.push( '' );
-		out.push( 'Cosa ti chiedo:' );
-		out.push( '1. Per ogni nota trova l\'elemento della zona. Parti dal testo che c\'era nella zona e dal titolo vicino; usa il widget di Elementor (data-id) o il selettore CSS per conferma. Se apri il link della nota, la zona si vede evidenziata.' );
-		out.push( '2. Fai la modifica richiesta. Le risposte sotto una nota fanno parte della richiesta: possono precisarla o cambiarla, e vale l\'ultima indicazione.' );
-		out.push( '3. Cambia solo quello che le note chiedono e mantieni lo stile del resto del sito.' );
-		out.push( '4. Se una nota non è chiara, si contraddice o non si può fare, non tirare a indovinare: lasciala com\'è e spiegalo nel riepilogo.' );
+		out.push( 'Regole:' );
+		out.push( '1. Cambia solo l\'elemento indicato e solo quello che la nota chiede. Le risposte sotto una nota fanno parte della richiesta e vale l\'ultima indicazione.' );
+		if ( hasElementor ) {
+			out.push( '2. Elementor: il contenuto è nel meta `_elementor_data` del documento indicato (JSON con elementi annidati in `elements`; ogni elemento ha `id`, `elType`, `widgetType` e `settings`). Trova l\'elemento per `id` e cambia i campi in `settings`, senza toccare gli altri elementi. Se scrivi il meta direttamente, salva JSON valido (con `wp_slash()` se passi da `update_post_meta`). Poi rigenera il CSS di Elementor (`wp elementor flush-css`) e svuota le cache.' + ( hasTemplates ? ' Alcune zone sono in template condivisi (header, footer…): lì la modifica vale per tutte le pagine che li usano.' : '' ) );
+		}
+		out.push( ( hasElementor ? '3' : '2' ) + '. Per richieste di stile (colori, dimensioni, spaziature) usa le impostazioni dell\'elemento, non CSS globale, salvo che la nota lo chieda.' );
+		out.push( ( hasElementor ? '4' : '3' ) + '. Prima di modificare, controlla che il valore attuale corrisponda a quello qui sotto. Se non corrisponde, se l\'elemento non c\'è più o la richiesta non è chiara, non tirare a indovinare: lasciala stare e spiegalo nel riepilogo.' );
 		out.push( '' );
-		out.push( 'Alla fine scrivi un riepilogo con una riga per nota: pagina, numero della nota, cosa hai cambiato (o perché non l\'hai fatto).' );
+		out.push( 'Alla fine scrivi un riepilogo con una riga per nota: pagina, numero della nota, cosa hai cambiato (o perché no).' );
 		pages.forEach( function ( p ) {
 			out.push( '' );
 			out.push( '---' );
@@ -621,6 +681,15 @@
 
 	/** Note aperte di questa pagina, con il contesto preso anche dalla pagina com'è ora. */
 	function pagePrompt() {
+		if ( Array.isArray( state.siteNotes ) && state.pageKey ) {
+			var mine = state.siteNotes.filter( function ( n ) {
+				return n.page === state.pageKey;
+			} );
+			var result = sitePrompt( mine, 'su questa pagina' );
+			if ( result ) {
+				return result;
+			}
+		}
 		var items = state.notes.filter( function ( n ) {
 			return 'resolved' !== n.status;
 		} ).map( function ( n ) {
@@ -637,7 +706,7 @@
 	}
 
 	/** Note aperte di tutto il sito, raggruppate per pagina, numerate come sulle pagine. */
-	function sitePrompt( notes ) {
+	function sitePrompt( notes, label ) {
 		var groups = [];
 		var byKey = {};
 		notes.forEach( function ( n ) {
@@ -667,7 +736,7 @@
 		if ( ! count ) {
 			return null;
 		}
-		return { count: count, pages: pages.length, text: buildPrompt( pages, 'su ' + ( 1 === pages.length ? '1 pagina' : pages.length + ' pagine' ) + ' del sito' ) };
+		return { count: count, pages: pages.length, text: buildPrompt( pages, label || 'su ' + ( 1 === pages.length ? '1 pagina' : pages.length + ' pagine' ) + ' del sito' ) };
 	}
 
 	/** Copia negli appunti; se il browser non lo permette, mostra il testo da copiare a mano. */
@@ -743,7 +812,7 @@
 		renderMenu();
 		// le note di tutto il sito si caricano subito, così il clic su "Tutto il sito" copia senza attese
 		state.siteNotes = null;
-		api( 'GET', 'notes/all', null, 'status=all' ).then( function ( data ) {
+		api( 'GET', 'notes/all', null, 'status=all&source=1' ).then( function ( data ) {
 			state.siteNotes = ( data && data.notes ) || [];
 		} ).catch( function ( err ) {
 			state.siteNotes = err;
@@ -774,7 +843,7 @@
 		}
 		ui.menu.textContent = '';
 		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__title', text: 'Prompt per Claude' } ) );
-		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__text', text: 'Copia le note aperte, con la descrizione di ogni zona, in un prompt pronto da incollare in Claude. Le note risolte restano fuori.' } ) );
+		ui.menu.appendChild( h( 'p', { class: 'lu3g-pn-menu__text', text: 'Copia le note aperte in un prompt per Claude, con il punto esatto da modificare nel database (contenuto, elemento di Elementor, valore attuale). Le note risolte restano fuori.' } ) );
 		ui.menu.appendChild( h( 'button', {
 			type: 'button',
 			class: 'lu3g-pn-btn',
