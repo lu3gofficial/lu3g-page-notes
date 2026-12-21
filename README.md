@@ -4,7 +4,7 @@ Note sulle pagine del sito, direttamente dal frontend. Si disegna una zona della
 
 ## Uso
 
-1. Collegati al sito con un utente che ha il permesso (di serie: editor e amministratori).
+1. Collegati al sito con un utente di un ruolo abilitato (di serie: amministratori, editor e Revisore note).
 2. Nella barra admin in alto premi **Note LU3G**: compaiono le zone già commentate e una barra in basso a destra.
 3. **+ Nuova nota**, poi trascina per disegnare la zona (un clic crea una zona piccola), scrivi il testo e premi **Salva nota** (o Ctrl+Invio).
 4. Clicca una zona per leggere la nota, rispondere, segnarla come **risolta** o riaprirla. Chi l'ha scritta (o un amministratore) può modificarla ed eliminarla.
@@ -15,13 +15,22 @@ In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per
 
 ## Impostazioni
 
-*Impostazioni → Note LU3G*: chi vede e scrive le note (solo amministratori / editor e amministratori / anche autori e collaboratori). I visitatori non vedono niente e non scaricano nessun file del plugin; l'API risponde solo agli utenti con il permesso.
+*Impostazioni → Note LU3G*:
+
+- **Ruoli che usano le note**: una casella per ogni ruolo, anche quelli aggiunti da altri plugin. I ruoli spuntati ricevono il permesso `lu3g_page_notes`, che vale solo per le note (vederle, scriverle, rispondere, segnarle come risolte, vedere l'elenco in bacheca). Amministratore e Revisore note sono sempre abilitati.
+- **Ruolo "Revisore note"** (`lu3g_note_reviewer`): solo `read` e `lu3g_page_notes`. Per chi deve solo lasciare note, per esempio un cliente: si crea l'utente con questo ruolo e basta.
+- **Chi può usare solo le note resta sul sito** (attivo di serie): chi ha il permesso delle note ma non può scrivere contenuti (`edit_posts`) dopo il login va al sito, e se apre la bacheca torna al sito, tranne il proprio profilo. La barra in alto resta sempre visibile e non ha collegamenti alla bacheca. A questi utenti non compare **Copia prompt**, che serve a chi sviluppa.
+
+Modificare o eliminare una nota: chi l'ha scritta o un amministratore. I visitatori non vedono niente e non scaricano nessun file del plugin; l'API risponde solo agli utenti con il permesso.
+
+Dalla 1.2.0 in giù il permesso era un livello (solo amministratori / editor e amministratori / anche autori): al primo avvio della 1.3.0 i ruoli che avevano quel livello vengono spuntati da soli.
 
 ## Come funziona
 
 | File | Contenuto |
 |---|---|
 | `lu3g-page-notes.php` | Bootstrap, intestazione con `Update URI`, costanti `LU3G_PN_*` |
+| `includes/class-roles.php` | Permesso `lu3g_page_notes`, ruoli scelti, ruolo Revisore note, niente bacheca per chi usa solo le note |
 | `includes/class-notes.php` | Tipi di contenuto `lu3g_note` (nota) e `lu3g_note_reply` (risposta, figlia della nota), permessi, chiave della pagina, formato per l'API |
 | `includes/class-source.php` | Dove si trova nel database il contenuto di una zona: contenuto WordPress, documento ed elemento di Elementor (anche nei template), blocco di Gutenberg |
 | `includes/class-rest.php` | API `lu3g-notes/v1`: elenco (della pagina e di tutto il sito), creazione, modifica, eliminazione di note e risposte |

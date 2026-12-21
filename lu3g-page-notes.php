@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       LU3G Page Notes
  * Description:       Note sulle pagine del sito, direttamente dal frontend: si disegna una zona della pagina, si scrive un commento e si risponde. Le note le vedono e le scrivono solo gli utenti collegati con il permesso scelto.
- * Version:           1.2.0
+ * Version:           1.3.0
  * Plugin URI:        https://github.com/lu3gofficial/lu3g-page-notes
  * Update URI:        https://github.com/lu3gofficial/lu3g-page-notes
  * Author:            LU3G Agenzia Web
@@ -17,16 +17,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LU3G_PN_VERSION', '1.2.0' );
+define( 'LU3G_PN_VERSION', '1.3.0' );
 define( 'LU3G_PN_FILE', __FILE__ );
 define( 'LU3G_PN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LU3G_PN_URL', plugin_dir_url( __FILE__ ) );
 
+require_once LU3G_PN_PATH . 'includes/class-roles.php';
 require_once LU3G_PN_PATH . 'includes/class-notes.php';
 require_once LU3G_PN_PATH . 'includes/class-source.php';
 require_once LU3G_PN_PATH . 'includes/class-rest.php';
 require_once LU3G_PN_PATH . 'includes/class-frontend.php';
 require_once LU3G_PN_PATH . 'includes/class-admin.php';
+
+// Permessi: ruoli che usano le note, ruolo "Revisore note", niente bacheca per chi usa solo le note.
+LU3G_PN_Roles::init();
+register_activation_hook( __FILE__, array( 'LU3G_PN_Roles', 'activate' ) );
 
 // Dati: tipi di contenuto per note e risposte.
 add_action( 'init', array( 'LU3G_PN_Notes', 'register' ) );

@@ -1,5 +1,12 @@
 # Registro delle modifiche
 
+## 1.3.0
+- Le note hanno un permesso tutto loro, `lu3g_page_notes`, slegato dalla modifica di articoli e pagine.
+- *Impostazioni → Note LU3G*: una casella per ogni ruolo (anche quelli di altri plugin) al posto dei tre livelli. Al primo avvio vengono spuntati i ruoli che avevano il livello scelto prima, quindi nessuno perde l'accesso.
+- Nuovo ruolo **Revisore note**: si collega, guarda il sito e usa le note, nient'altro.
+- Chi può usare solo le note resta sul sito: dopo il login va al sito, se apre la bacheca torna al sito (il profilo resta raggiungibile), la barra in alto è sempre visibile e senza collegamenti alla bacheca, e non vede **Copia prompt**. Si può spegnere nelle impostazioni.
+- Elenco delle note in bacheca per chiunque usi le note; le note degli altri in bacheca le modifica ed elimina solo un amministratore, come già dal sito.
+
 ## 1.2.0
 - Il prompt di **Copia prompt** ora dà per scontato che Claude possa già modificare il sito e gli dice **dove** si trova il contenuto di ogni zona, invece di fargliela cercare sulla pagina:
   - contenuto WordPress della pagina (tipo, ID, titolo, editor usato, link all'editor);
