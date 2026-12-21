@@ -885,11 +885,11 @@
 			h( 'button', { type: 'button', class: 'lu3g-pn-btn lu3g-pn-btn--primary', onclick: startDrawing }, [ '+ Nuova nota' ] ),
 			h( 'button', { type: 'button', class: 'lu3g-pn-btn', onclick: togglePanel, 'aria-expanded': 'false' }, [ 'Elenco ', ui.count ] ),
 			h( 'label', { class: 'lu3g-pn-bar__check' }, [ ui.resolvedToggle, ' Risolte' ] ),
-			h( 'button', { type: 'button', class: 'lu3g-pn-btn', onclick: toggleMenu, 'aria-expanded': 'false', 'aria-haspopup': 'true', title: 'Copia le note in un prompt per Claude' }, [ 'Copia prompt' ] ),
+			false === C.prompt ? null : h( 'button', { type: 'button', class: 'lu3g-pn-btn lu3g-pn-bar__prompt', onclick: toggleMenu, 'aria-expanded': 'false', 'aria-haspopup': 'true', title: 'Copia le note in un prompt per Claude' }, [ 'Copia prompt' ] ),
 			h( 'button', { type: 'button', class: 'lu3g-pn-btn lu3g-pn-btn--icon', 'aria-label': 'Nascondi le note', title: 'Nascondi le note', onclick: function () { setOn( false ); } }, [ '×' ] )
 		] );
 		ui.panelButton = ui.bar.children[ 1 ];
-		ui.menuButton = ui.bar.children[ 3 ];
+		ui.menuButton = ui.bar.querySelector( '.lu3g-pn-bar__prompt' ) || h( 'button', {} ); // senza prompt: segnaposto
 
 		ui.menu = h( 'div', { class: 'lu3g-pn-ui lu3g-pn-menu', role: 'dialog', 'aria-label': 'Prompt per Claude', hidden: true } );
 

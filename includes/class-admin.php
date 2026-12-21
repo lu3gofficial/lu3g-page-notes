@@ -38,12 +38,21 @@ final class LU3G_PN_Admin {
 	public static function register_setting() {
 		register_setting(
 			'lu3g_page_notes',
-			LU3G_PN_Notes::OPT_CAP,
+			LU3G_PN_Roles::OPT_ROLES,
+			array(
+				'type'              => 'array',
+				'default'           => array( 'administrator', 'editor' ),
+				'sanitize_callback' => array( 'LU3G_PN_Roles', 'sanitize_roles' ),
+			)
+		);
+		register_setting(
+			'lu3g_page_notes',
+			LU3G_PN_Roles::OPT_LOCK,
 			array(
 				'type'              => 'string',
-				'default'           => 'edit_pages',
+				'default'           => '1',
 				'sanitize_callback' => function ( $value ) {
-					return isset( LU3G_PN_Notes::capabilities()[ $value ] ) ? $value : 'edit_pages';
+					return '1' === (string) $value ? '1' : '0';
 				},
 			)
 		);
@@ -58,7 +67,11 @@ final class LU3G_PN_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$current = (string) get_option( LU3G_PN_Notes::OPT_CAP, 'edit_pages' );
+		$selected = LU3G_PN_Roles::selected();
+		$fixed    = LU3G_PN_Roles::fixed();
+		$names    = wp_roles()->get_names();
+		$counts   = count_users();
+		$reviewer = LU3G_PN_Roles::ROLE;
 		?>
 		<div class="wrap">
 			<h1>Note LU3G</h1>
@@ -67,17 +80,41 @@ final class LU3G_PN_Admin {
 				<?php settings_fields( 'lu3g_page_notes' ); ?>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Chi vede e scrive le note</th>
+						<th scope="row">Ruoli che usano le note</th>
 						<td>
 							<fieldset>
-								<?php foreach ( LU3G_PN_Notes::capabilities() as $cap => $label ) : ?>
+								<legend class="screen-reader-text">Ruoli che usano le note</legend>
+								<?php foreach ( $names as $slug => $label ) : ?>
+									<?php
+									$is_fixed = in_array( $slug, $fixed, true );
+									$users    = isset( $counts['avail_roles'][ $slug ] ) ? (int) $counts['avail_roles'][ $slug ] : 0;
+									?>
 									<label style="display:block;margin-bottom:6px">
-										<input type="radio" name="<?php echo esc_attr( LU3G_PN_Notes::OPT_CAP ); ?>" value="<?php echo esc_attr( $cap ); ?>" <?php checked( $current, $cap ); ?>>
-										<?php echo esc_html( $label ); ?>
+										<input type="checkbox" name="<?php echo esc_attr( LU3G_PN_Roles::OPT_ROLES ); ?>[]" value="<?php echo esc_attr( $slug ); ?>" <?php checked( in_array( $slug, $selected, true ) ); ?> <?php disabled( $is_fixed ); ?>>
+										<?php echo esc_html( translate_user_role( $label ) ); ?>
+										<span class="description">(<?php echo esc_html( 1 === $users ? '1 utente' : $users . ' utenti' ); ?><?php echo $is_fixed ? esc_html( ', sempre abilitato' ) : ''; ?>)</span>
 									</label>
 								<?php endforeach; ?>
-								<p class="description">Solo utenti collegati. I visitatori del sito non vedono né le note né il pulsante. Una nota la modifica o la elimina chi l'ha scritta o un amministratore; chiunque possa usare le note può segnarla come risolta.</p>
+								<p class="description">Chi ha uno di questi ruoli vede le note sul sito, ne scrive di nuove, risponde e le segna come risolte, e vede l'elenco in bacheca. Una nota la modifica o la elimina chi l'ha scritta o un amministratore. I visitatori non collegati non vedono niente.</p>
 							</fieldset>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Ruolo "Revisore note"</th>
+						<td>
+							<p>Per chi deve <strong>solo</strong> lasciare note, per esempio un cliente: in <a href="<?php echo esc_url( admin_url( 'user-new.php' ) ); ?>">Utenti → Aggiungi nuovo</a> scegli il ruolo <strong>Revisore note</strong>. Può collegarsi, guardare il sito e usare le note, nient'altro: non scrive articoli o pagine e non cambia impostazioni.</p>
+							<p class="description">Vale anche per un utente esistente: basta cambiargli il ruolo in Revisore note.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Bacheca</th>
+						<td>
+							<label>
+								<input type="hidden" name="<?php echo esc_attr( LU3G_PN_Roles::OPT_LOCK ); ?>" value="0">
+								<input type="checkbox" name="<?php echo esc_attr( LU3G_PN_Roles::OPT_LOCK ); ?>" value="1" <?php checked( LU3G_PN_Roles::lock_enabled() ); ?>>
+								Chi può usare solo le note resta sul sito
+							</label>
+							<p class="description">Dopo il login va direttamente al sito con la barra delle note, e se apre la bacheca torna al sito (può comunque aprire il proprio profilo per cambiare la password). Vale per il Revisore note e per ogni ruolo che non può scrivere contenuti, come Sottoscrittore o Cliente.</p>
 						</td>
 					</tr>
 				</table>

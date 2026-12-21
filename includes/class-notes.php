@@ -26,25 +26,13 @@ final class LU3G_PN_Notes {
 
 	const TYPE       = 'lu3g_note';
 	const REPLY_TYPE = 'lu3g_note_reply';
-	const OPT_CAP    = 'lu3g_pn_capability';
+	const OPT_CAP    = 'lu3g_pn_capability'; // fino alla 1.2.0: livello scelto; dalla 1.3.0 solo per la migrazione
 	const MAX_TEXT   = 5000;
 
-	/** Permessi che si possono scegliere nelle impostazioni: chi vede e scrive le note. */
-	public static function capabilities() {
-		return array(
-			'manage_options' => 'Solo amministratori',
-			'edit_pages'     => 'Editor e amministratori',
-			'edit_posts'     => 'Anche autori e collaboratori',
-		);
-	}
-
+	/** Permesso per vedere e scrivere le note: quello del plugin, dato ai ruoli scelti (vedi LU3G_PN_Roles). */
 	public static function capability() {
-		$cap = (string) get_option( self::OPT_CAP, 'edit_pages' );
-		if ( ! isset( self::capabilities()[ $cap ] ) ) {
-			$cap = 'edit_pages';
-		}
 		/** Permesso richiesto per vedere e scrivere le note. */
-		return (string) apply_filters( 'lu3g_page_notes_capability', $cap );
+		return (string) apply_filters( 'lu3g_page_notes_capability', LU3G_PN_Roles::CAP );
 	}
 
 	/** L'utente collegato può vedere e scrivere le note? */
@@ -88,7 +76,20 @@ final class LU3G_PN_Notes {
 				'supports'            => array( 'title', 'editor', 'author' ),
 				'capability_type'     => 'page',
 				'map_meta_cap'        => true,
-				'capabilities'        => array( 'create_posts' => 'do_not_allow' ), // le note nascono solo dal sito
+				// elenco in bacheca per chi usa le note; le note degli altri le modifica ed elimina solo un amministratore
+				'capabilities'        => array(
+					'create_posts'           => 'do_not_allow', // le note nascono solo dal sito
+					'edit_posts'             => self::capability(),
+					'edit_published_posts'   => self::capability(),
+					'delete_posts'           => self::capability(),
+					'delete_published_posts' => self::capability(),
+					'edit_others_posts'      => 'manage_options',
+					'delete_others_posts'    => 'manage_options',
+					'edit_private_posts'     => 'manage_options',
+					'delete_private_posts'   => 'manage_options',
+					'read_private_posts'     => 'manage_options',
+					'publish_posts'          => 'manage_options',
+				),
 				'rewrite'             => false,
 				'query_var'           => false,
 			)

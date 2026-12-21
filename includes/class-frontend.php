@@ -45,7 +45,9 @@ final class LU3G_PN_Frontend {
 					'nonce'   => wp_create_nonce( 'wp_rest' ),
 					'user'    => get_current_user_id(),
 					'isAdmin' => current_user_can( 'manage_options' ),
-					'admin'   => esc_url_raw( admin_url( 'edit.php?post_type=' . LU3G_PN_Notes::TYPE ) ),
+					// chi usa solo le note non entra in bacheca e non riceve il prompt per Claude (serve a chi sviluppa)
+					'admin'   => LU3G_PN_Roles::notes_only() && LU3G_PN_Roles::lock_enabled() ? '' : esc_url_raw( admin_url( 'edit.php?post_type=' . LU3G_PN_Notes::TYPE ) ),
+					'prompt'  => ! LU3G_PN_Roles::notes_only(),
 					'site'    => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 					'home'    => esc_url_raw( home_url( '/' ) ),
 					'theme'   => wp_get_theme()->get( 'Name' ),
