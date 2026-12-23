@@ -1,5 +1,11 @@
 # Registro delle modifiche
 
+## 1.4.0
+- Nuova pagina **LU3G → Note** sotto il menu di LU3G Hub, come gli altri plugin LU3G (senza Hub: voce propria **LU3G Note**), con la stessa grafica: intestazione scura con logo e numeri (note aperte, pagine con note aperte, risolte), card bianche, Manrope, barra di salvataggio.
+- Scheda **Note**: tutte le note del sito con filtro Aperte / Risolte / Tutte, pagina di ogni nota, **Apri sul sito**, **Risolta / Riapri** ed **Elimina** (per chi ha scritto la nota o un amministratore). La vedono tutti i ruoli che usano le note.
+- Scheda **Impostazioni** (solo amministratori): ruoli con interruttori, ruolo Revisore note, "Chi può usare solo le note resta sul sito".
+- Spariti il menu "Note LU3G" e la pagina in *Impostazioni*: i vecchi indirizzi portano alla nuova pagina.
+
 ## 1.3.0
 - Le note hanno un permesso tutto loro, `lu3g_page_notes`, slegato dalla modifica di articoli e pagine.
 - *Impostazioni → Note LU3G*: una casella per ogni ruolo (anche quelli di altri plugin) al posto dei tre livelli. Al primo avvio vengono spuntati i ruoli che avevano il livello scelto prima, quindi nessuno perde l'accesso.
