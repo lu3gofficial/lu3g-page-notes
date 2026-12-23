@@ -11,11 +11,11 @@ Note sulle pagine del sito, direttamente dal frontend. Si disegna una zona della
 5. **Elenco** mostra tutte le note della pagina; la spunta **Risolte** mostra anche quelle chiuse.
 6. **Copia prompt** copia negli appunti un prompt per Claude con le note aperte di **questa pagina** o di **tutto il sito**. Il prompt dà per scontato che Claude possa già modificare il sito (database, API o WP-CLI) e per ogni nota dice dove si trova il contenuto: ID del contenuto, documento ed elemento di Elementor con il valore attuale dei campi, oppure il blocco di Gutenberg. Le note risolte restano fuori.
 
-In bacheca il menu **Note LU3G** elenca le note di tutto il sito, con filtro per stato e il link **Apri sul sito** che apre la pagina con la nota già aperta (`?lu3g-note=ID`).
+In bacheca la pagina **LU3G → Note** (menu di [LU3G Hub](https://github.com/lu3gofficial/lu3g-hub); senza Hub, voce **LU3G Note**) elenca le note di tutto il sito, con filtro Aperte / Risolte / Tutte, **Apri sul sito** (pagina con la nota già aperta, `?lu3g-note=ID`), **Risolta / Riapri** ed **Elimina**. Grafica comune ai plugin LU3G: intestazione scura con il logo, card, Manrope.
 
 ## Impostazioni
 
-*Impostazioni → Note LU3G*:
+*LU3G → Note → Impostazioni* (solo amministratori; i vecchi indirizzi *Impostazioni → Note LU3G* ed `edit.php?post_type=lu3g_note` portano qui):
 
 - **Ruoli che usano le note**: una casella per ogni ruolo, anche quelli aggiunti da altri plugin. I ruoli spuntati ricevono il permesso `lu3g_page_notes`, che vale solo per le note (vederle, scriverle, rispondere, segnarle come risolte, vedere l'elenco in bacheca). Amministratore e Revisore note sono sempre abilitati.
 - **Ruolo "Revisore note"** (`lu3g_note_reviewer`): solo `read` e `lu3g_page_notes`. Per chi deve solo lasciare note, per esempio un cliente: si crea l'utente con questo ruolo e basta.
@@ -35,10 +35,11 @@ Dalla 1.2.0 in giù il permesso era un livello (solo amministratori / editor e a
 | `includes/class-source.php` | Dove si trova nel database il contenuto di una zona: contenuto WordPress, documento ed elemento di Elementor (anche nei template), blocco di Gutenberg |
 | `includes/class-rest.php` | API `lu3g-notes/v1`: elenco (della pagina e di tutto il sito), creazione, modifica, eliminazione di note e risposte |
 | `includes/class-frontend.php` | Pulsante nella barra admin e caricamento degli asset solo per chi ha il permesso |
-| `includes/class-admin.php` | Elenco in bacheca, filtro per stato, riquadro con le risposte, impostazioni |
+| `includes/class-admin.php` | Pagina LU3G → Note (sotto LU3G Hub, o voce propria): schede Note e Impostazioni, azioni via admin-post |
 | `includes/class-updater.php` | Aggiornamenti dalle release GitHub, come negli altri plugin LU3G |
 | `assets/js/page-notes.js` | Livello delle note: disegno, popover, risposte, elenco, prompt per Claude (JavaScript senza dipendenze) |
-| `assets/css/page-notes.css` | Stili, tutti sotto `.lu3g-pn-*` |
+| `assets/css/page-notes.css` | Stili del livello sul sito, tutti sotto `.lu3g-pn-*` |
+| `assets/css/admin.css`, `assets/fonts/`, `assets/lu3g-*.svg` | Grafica LU3G della pagina in bacheca (prefisso `lpn-`, Manrope, logo e icona) |
 
 **Pagina.** Le note si legano all'indirizzo, ridotto a percorso relativo alla home senza parametri di tracciamento (`/chi-siamo/?utm_source=x` → `chi-siamo`). Funziona per pagine, articoli, archivi e prodotti.
 

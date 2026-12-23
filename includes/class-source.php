@@ -65,7 +65,7 @@ final class LU3G_PN_Source {
 
 	/* ------------------------------------------------------------------ contenuto della pagina */
 
-	private static function post_for_url( $url ) {
+	public static function post_for_url( $url ) {
 		$url = remove_query_arg( 'lu3g-note', (string) $url );
 		$id  = url_to_postid( $url );
 		if ( ! $id ) {

@@ -67,7 +67,7 @@ final class LU3G_PN_Notes {
 				'publicly_queryable'  => false,
 				'exclude_from_search' => true,
 				'show_ui'             => true,
-				'show_in_menu'        => true,
+				'show_in_menu'        => false, // l'elenco è in LU3G → Note (LU3G_PN_Admin)
 				'show_in_nav_menus'   => false,
 				'show_in_admin_bar'   => false,
 				'show_in_rest'        => false, // l'API è quella del plugin, con i suoi permessi
